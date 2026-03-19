@@ -21,6 +21,36 @@ export interface DashboardStats {
   }
 }
 
+export interface DataAccess {
+  read: boolean
+  write: boolean
+  write_reason: string
+}
+
+export interface ScanCreatePayload {
+  name: string
+  version: string
+  description: string
+  author: string
+  contact: string
+  framework: string
+  model: string
+  models: string[]
+  tools: string[]
+  permissions: string[]
+  external_apis: string[]
+  data_access: DataAccess
+  selected_packs: string[]
+  selected_extra_rules: string[]
+  custom_rules: string[]
+}
+
+export interface ScanCreateResponse {
+  scan_id: string
+  status?: string
+  message?: string
+}
+
 export interface Issue {
   severity: string
   category: string

@@ -1,5 +1,7 @@
-import { redirect } from 'next/navigation'
 import { auth } from '@clerk/nextjs/server'
+import { redirect } from 'next/navigation'
+
+import { MarketingHomePage } from '@/components/marketing/marketing-home-page'
 
 export default async function HomePage() {
   const { userId } = await auth()
@@ -8,5 +10,5 @@ export default async function HomePage() {
     redirect('/dashboard')
   }
 
-  redirect('/sign-in')
+  return <MarketingHomePage />
 }

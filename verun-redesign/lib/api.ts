@@ -4,6 +4,8 @@ import type {
   Approval,
   DashboardStats,
   FixResponse,
+  ScanCreatePayload,
+  ScanCreateResponse,
   ScanDetail,
   ScanSummary
 } from '@/lib/types'
@@ -32,6 +34,14 @@ export async function fetchDashboardData(params: { userId?: string; orgId?: stri
   ])
 
   return { scans, stats }
+}
+
+export async function createScan(payload: ScanCreatePayload) {
+  return fetch(`${API_BASE_URL}/scans`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(handleJson<ScanCreateResponse>)
 }
 
 export async function deleteScan(id: string) {
