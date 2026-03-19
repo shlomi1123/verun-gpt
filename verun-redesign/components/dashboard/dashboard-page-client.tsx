@@ -53,10 +53,9 @@ export function DashboardPageClient() {
     <div className="mx-auto max-w-7xl space-y-6">
       <section className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">Batch 1 redesign</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">Compliance command center</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Compliance command center</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-white/45 sm:text-base">
-            Review agent scans, watch deployment risk move in real time, and jump directly into the detailed report flow.
+            Review agent scans, watch deployment risk move in real time, and jump directly into detailed reports and remediation.
           </p>
         </div>
       </section>
@@ -128,13 +127,6 @@ export function DashboardPageClient() {
                 </div>
               )
             })}
-
-            <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-white/35">What changed</p>
-              <p className="mt-3 text-sm leading-6 text-white/50">
-                Batch 1 centralizes the dashboard into reusable primitives and a protected shell so future report, approvals, and API key flows can share the same product language.
-              </p>
-            </div>
           </CardContent>
         </Card>
       </section>

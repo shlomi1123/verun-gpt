@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react'
 import { useOrganization, useUser } from '@clerk/nextjs'
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   KeyRound,
   Loader2,
@@ -50,6 +52,7 @@ export function ApiKeysPageClient() {
   const { user } = useUser()
   const { organization } = useOrganization()
   const [name, setName] = useState('')
+  const [showQuickstart, setShowQuickstart] = useState(false)
 
   const {
     keys,
@@ -100,7 +103,7 @@ export function ApiKeysPageClient() {
     <div className="mx-auto max-w-7xl space-y-6 py-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">Batch 3 redesign</p>
+          <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">Integration access</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">API keys</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-white/45">
             Create CI/CD credentials, monitor active keys, and keep integration setup lightweight for engineering teams.
@@ -138,7 +141,7 @@ export function ApiKeysPageClient() {
             </div>
 
             <div className="rounded-2xl border border-white/8 bg-panelAlt/75 px-4 py-4 text-sm text-white/55">
-              Keys are scoped to the authenticated user. Your current backend accepts `org_id` during creation but lists keys by `user_id`.
+              Keys are scoped to the authenticated user. Create one key per workflow so usage and revocation stay easy to track.
             </div>
 
             <Button
@@ -229,51 +232,51 @@ export function ApiKeysPageClient() {
         </Card>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader className="border-b border-white/8">
+      <Card>
+        <CardHeader className="border-b border-white/8">
+          <button type="button" onClick={() => setShowQuickstart((value) => !value)} className="flex w-full items-center justify-between gap-4 text-left">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">Quickstart</p>
-              <h2 className="mt-2 text-lg font-semibold text-white">cURL example</h2>
+              <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">Developer quickstart</p>
+              <h2 className="mt-2 text-lg font-semibold text-white">Example requests</h2>
             </div>
-          </CardHeader>
-          <CardContent className="space-y-4 p-5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm text-white/55">
-                <Terminal className="h-4 w-4" />
-                Shell
+            <span className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/10 px-4 text-sm text-white/65">
+              {showQuickstart ? 'Hide' : 'Show'}
+              {showQuickstart ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </span>
+          </button>
+        </CardHeader>
+        {showQuickstart ? (
+          <CardContent className="grid gap-6 p-5 xl:grid-cols-2">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm text-white/55">
+                  <Terminal className="h-4 w-4" />
+                  Shell
+                </div>
+                <Button size="sm" variant="secondary" onClick={() => navigator.clipboard.writeText(curlSnippet)}>
+                  <Copy className="h-4 w-4" />
+                  Copy
+                </Button>
               </div>
-              <Button size="sm" variant="secondary" onClick={() => navigator.clipboard.writeText(curlSnippet)}>
-                <Copy className="h-4 w-4" />
-                Copy
-              </Button>
+              <pre className="overflow-auto rounded-2xl border border-white/8 bg-background/80 px-4 py-4 font-mono text-xs leading-6 text-white/75">{curlSnippet}</pre>
             </div>
-            <pre className="overflow-auto rounded-2xl border border-white/8 bg-background/80 px-4 py-4 font-mono text-xs leading-6 text-white/75">{curlSnippet}</pre>
-          </CardContent>
-        </Card>
 
-        <Card>
-          <CardHeader className="border-b border-white/8">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">Quickstart</p>
-              <h2 className="mt-2 text-lg font-semibold text-white">Node example</h2>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4 p-5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm text-white/55">
-                <Terminal className="h-4 w-4" />
-                JavaScript
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm text-white/55">
+                  <Terminal className="h-4 w-4" />
+                  JavaScript
+                </div>
+                <Button size="sm" variant="secondary" onClick={() => navigator.clipboard.writeText(nodeSnippet)}>
+                  <Copy className="h-4 w-4" />
+                  Copy
+                </Button>
               </div>
-              <Button size="sm" variant="secondary" onClick={() => navigator.clipboard.writeText(nodeSnippet)}>
-                <Copy className="h-4 w-4" />
-                Copy
-              </Button>
+              <pre className="overflow-auto rounded-2xl border border-white/8 bg-background/80 px-4 py-4 font-mono text-xs leading-6 text-white/75">{nodeSnippet}</pre>
             </div>
-            <pre className="overflow-auto rounded-2xl border border-white/8 bg-background/80 px-4 py-4 font-mono text-xs leading-6 text-white/75">{nodeSnippet}</pre>
           </CardContent>
-        </Card>
-      </div>
+        ) : null}
+      </Card>
     </div>
   )
 }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { BarChart3, BadgeCheck, Boxes, Bot, KeyRound, LayoutDashboard, Send, Sparkles } from 'lucide-react'
+import { BadgeCheck, Boxes, Bot, KeyRound, LayoutDashboard, Send, Sparkles } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
@@ -77,21 +77,6 @@ export function AppSidebar() {
             )
           })}
         </nav>
-
-        <div className="mt-auto rounded-3xl border border-white/8 bg-white/[0.03] p-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/10 bg-background/70">
-              <BarChart3 className="h-4 w-4 text-white/65" />
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-[0.18em] text-white/30">Batch 1</p>
-              <p className="mt-1 text-sm text-white/75">Shell + dashboard</p>
-            </div>
-          </div>
-          <p className="mt-4 text-sm leading-6 text-white/45">
-            The app shell and dashboard are rebuilt first, with the remaining product surfaces scaffolded for the next batches.
-          </p>
-        </div>
       </div>
     </aside>
   )

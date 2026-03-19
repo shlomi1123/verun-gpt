@@ -1,11 +1,5 @@
-import { ComingSoon } from '@/components/placeholders/coming-soon'
+import { FrameworksPageClient } from '@/components/frameworks/frameworks-page-client'
 
 export default function FrameworksPage() {
-  return (
-    <ComingSoon
-      eyebrow="Detection packs"
-      title="Frameworks"
-      description="This route is scaffolded for a later batch. The framework and custom rulepack management surface will live here."
-    />
-  )
+  return <FrameworksPageClient />
 }

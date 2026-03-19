@@ -55,10 +55,7 @@ export function ScanTable({
                 return (
                   <tr key={scan.id} className="border-b border-white/6 last:border-b-0">
                     <td className="px-6 py-4 align-middle">
-                      <div>
-                        <p className="text-sm font-medium text-white">{scan.agent_name || 'Untitled agent'}</p>
-                        <p className="mt-1 text-sm text-white/35">{scan.id}</p>
-                      </div>
+                      <p className="text-sm font-medium text-white">{scan.agent_name || 'Untitled agent'}</p>
                     </td>
                     <td className="px-6 py-4 align-middle">
                       <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-white/55">

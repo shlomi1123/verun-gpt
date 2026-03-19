@@ -1,14 +1,18 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Bot, CheckCircle2, Loader2, Shield, Sparkles } from 'lucide-react'
+import { ArrowRight, Bot, CheckCircle2, ChevronDown, ChevronUp, Loader2, Shield, Sparkles } from 'lucide-react'
 
-import { ChipInput } from '@/components/submit/chip-input'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { InfoHint } from '@/components/ui/info-hint'
 import { createScan } from '@/lib/api'
+import { ADDITIONAL_CHECKS, type CustomRuleDraft, FRAMEWORK_OPTIONS, formatCustomRule, MODEL_OPTIONS, PACK_LIBRARY } from '@/lib/catalog'
 import type { ScanCreatePayload } from '@/lib/types'
+
+const STORAGE_KEY = 'verun.customRules'
 
 const DEMO_TEMPLATE: ScanCreatePayload = {
   name: 'CustomerDataAgent',
@@ -18,8 +22,8 @@ const DEMO_TEMPLATE: ScanCreatePayload = {
   author: 'Verun Demo',
   contact: 'demo@company.com',
   framework: 'langchain',
-  model: 'gpt-4',
-  models: ['gpt-4'],
+  model: 'gpt-4.1',
+  models: ['gpt-4.1'],
   tools: ['read_customer_data', 'send_email', 'update_crm'],
   permissions: ['database_write'],
   external_apis: ['api.openai.com', 'salesforce.com'],
@@ -29,8 +33,265 @@ const DEMO_TEMPLATE: ScanCreatePayload = {
     write_reason: 'Updates CRM records after support interactions'
   },
   selected_packs: ['enterprise_it'],
-  selected_extra_rules: [],
+  selected_extra_rules: ['privileged_action_review'],
   custom_rules: []
+}
+
+function FieldLabel({ label, info }: { label: string; info: string }) {
+  return (
+    <label className="flex items-center gap-2 text-sm font-medium text-white">
+      {label}
+      <InfoHint content={info} />
+    </label>
+  )
+}
+
+function AccordionSection({
+  title,
+  subtitle,
+  open,
+  onToggle,
+  children,
+  summary
+}: {
+  title: string
+  subtitle: string
+  open: boolean
+  onToggle: () => void
+  children: React.ReactNode
+  summary?: string
+}) {
+  return (
+    <Card>
+      <button type="button" onClick={onToggle} className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left">
+        <div>
+          <p className="text-sm font-medium text-white">{title}</p>
+          <p className="mt-1 text-sm text-white/40">{open ? subtitle : summary || subtitle}</p>
+        </div>
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-white/55">
+          {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        </span>
+      </button>
+      {open ? <CardContent className="space-y-6 border-t border-white/8 p-5">{children}</CardContent> : null}
+    </Card>
+  )
+}
+
+function TagEditor({
+  label,
+  info,
+  value,
+  onChange,
+  placeholder
+}: {
+  label: string
+  info: string
+  value: string[]
+  onChange: (value: string[]) => void
+  placeholder: string
+}) {
+  const [draft, setDraft] = useState('')
+
+  function addItem(raw: string) {
+    const item = raw.trim()
+    if (!item) return
+    if (value.includes(item)) return
+    onChange([...value, item])
+    setDraft('')
+  }
+
+  function removeItem(item: string) {
+    onChange(value.filter((entry) => entry !== item))
+  }
+
+  return (
+    <div className="space-y-2">
+      <FieldLabel label={label} info={info} />
+      <div className="rounded-2xl border border-white/10 bg-panelAlt px-3 py-3">
+        <div className="flex flex-wrap gap-2">
+          {value.map((item) => (
+            <span key={item} className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-white/70">
+              {item}
+              <button type="button" onClick={() => removeItem(item)} className="text-white/40 transition hover:text-white">×</button>
+            </span>
+          ))}
+          <input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ',') {
+                event.preventDefault()
+                addItem(draft)
+              }
+            }}
+            onBlur={() => addItem(draft)}
+            placeholder={placeholder}
+            className="min-w-[220px] flex-1 bg-transparent py-1 text-sm text-white outline-none placeholder:text-white/25"
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function MultiSelectDropdown({
+  label,
+  info,
+  options,
+  selected,
+  onChange,
+  placeholder
+}: {
+  label: string
+  info: string
+  options: string[]
+  selected: string[]
+  onChange: (value: string[]) => void
+  placeholder: string
+}) {
+  const [open, setOpen] = useState(false)
+
+  function toggleValue(value: string) {
+    onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value])
+  }
+
+  const summary = selected.length === 0 ? placeholder : selected.length <= 2 ? selected.join(', ') : `${selected.length} models selected`
+
+  return (
+    <div className="space-y-2">
+      <FieldLabel label={label} info={info} />
+      <div className="rounded-2xl border border-white/10 bg-panelAlt">
+        <button type="button" onClick={() => setOpen((value) => !value)} className="flex h-11 w-full items-center justify-between gap-4 px-4 text-left text-sm text-white">
+          <span className="truncate text-white/75">{summary}</span>
+          {open ? <ChevronUp className="h-4 w-4 text-white/45" /> : <ChevronDown className="h-4 w-4 text-white/45" />}
+        </button>
+        {open ? (
+          <div className="border-t border-white/8 p-3">
+            <div className="grid max-h-56 gap-2 overflow-auto">
+              {options.map((option) => {
+                const active = selected.includes(option)
+                return (
+                  <label key={option} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${active ? 'bg-white/[0.06] text-white' : 'text-white/60 hover:bg-white/[0.03]'}`}>
+                    <input
+                      type="checkbox"
+                      checked={active}
+                      onChange={() => toggleValue(option)}
+                      className="rounded border-white/10 bg-panelAlt"
+                    />
+                    <span>{option}</span>
+                  </label>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function PackSelector({
+  selected,
+  selectedRulesByPack,
+  onTogglePack,
+  onToggleRule
+}: {
+  selected: string[]
+  selectedRulesByPack: Record<string, string[]>
+  onTogglePack: (id: string) => void
+  onToggleRule: (packId: string, ruleId: string) => void
+}) {
+  const [expanded, setExpanded] = useState<string | null>(selected[0] || null)
+
+  return (
+    <div className="space-y-3">
+      {PACK_LIBRARY.map((pack) => {
+        const active = selected.includes(pack.id)
+        const open = expanded === pack.id
+        const selectedRules = selectedRulesByPack[pack.id] || []
+
+        return (
+          <div key={pack.id} className={`rounded-3xl border p-4 transition ${active ? 'border-info/30 bg-info/10' : 'border-white/8 bg-panelAlt/70'}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium text-white">{pack.name}</p>
+                  {pack.audience ? <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-white/45">{pack.audience}</span> : null}
+                  {active ? <span className="rounded-full border border-info/20 bg-info/10 px-2.5 py-1 text-[11px] text-info">{selectedRules.length}/{pack.rules.length} rules</span> : null}
+                </div>
+                <p className="mt-2 text-sm leading-6 text-white/45">{pack.description}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setExpanded(open ? null : pack.id)}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/10 px-4 text-sm text-white/65 transition hover:bg-white/[0.03] hover:text-white"
+                >
+                  Rules
+                  {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onTogglePack(pack.id)}
+                  className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-medium transition ${active ? 'border border-white/10 bg-white text-black hover:bg-white/90' : 'border border-white/10 bg-white/[0.04] text-white hover:bg-white/[0.08]'}`}
+                >
+                  {active ? 'Selected' : 'Select pack'}
+                </button>
+              </div>
+            </div>
+            {open ? (
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {pack.rules.map((rule) => (
+                  <label key={rule.id} className={`block rounded-2xl border p-4 transition ${active && selectedRules.includes(rule.id) ? 'border-info/20 bg-background/75' : 'border-white/8 bg-background/55 text-white/55'}`}>
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={active && selectedRules.includes(rule.id)}
+                        disabled={!active}
+                        onChange={() => onToggleRule(pack.id, rule.id)}
+                        className="mt-0.5 rounded border-white/10 bg-panelAlt"
+                      />
+                      <div>
+                        <p className="text-sm font-medium text-white">{rule.name}</p>
+                        <p className="mt-2 text-sm leading-6 text-white/45">{rule.description}</p>
+                      </div>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function AdditionalChecksSelector({ selected, onToggle }: { selected: string[]; onToggle: (id: string) => void }) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      {ADDITIONAL_CHECKS.map((item) => {
+        const active = selected.includes(item.id)
+        return (
+          <button
+            type="button"
+            key={item.id}
+            onClick={() => onToggle(item.id)}
+            className={`rounded-2xl border p-4 text-left transition ${active ? 'border-info/30 bg-info/10' : 'border-white/8 bg-panelAlt/70 hover:bg-white/[0.03]'}`}
+          >
+            <p className="text-sm font-medium text-white">{item.name}</p>
+            <p className="mt-2 text-sm leading-6 text-white/45">{item.description}</p>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function buildInitialRuleSelection(selectedPackIds: string[]) {
+  return Object.fromEntries(
+    PACK_LIBRARY.filter((pack) => selectedPackIds.includes(pack.id)).map((pack) => [pack.id, pack.rules.map((rule) => rule.id)])
+  )
 }
 
 export function SubmitPageClient() {
@@ -39,9 +300,66 @@ export function SubmitPageClient() {
   const [submitting, setSubmitting] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [savedCustomRules, setSavedCustomRules] = useState<CustomRuleDraft[]>([])
+  const [selectedRulesByPack, setSelectedRulesByPack] = useState<Record<string, string[]>>(() => buildInitialRuleSelection(DEMO_TEMPLATE.selected_packs))
+  const [openSection, setOpenSection] = useState<'basics' | 'architecture' | 'capabilities' | 'packs' | 'data'>('basics')
+
+  useEffect(() => {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) return
+    try {
+      setSavedCustomRules(JSON.parse(raw) as CustomRuleDraft[])
+    } catch {
+      // ignore
+    }
+  }, [])
 
   function update<K extends keyof ScanCreatePayload>(key: K, value: ScanCreatePayload[K]) {
     setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  function togglePack(id: string) {
+    const pack = PACK_LIBRARY.find((item) => item.id === id)
+    if (!pack) return
+
+    if (form.selected_packs.includes(id)) {
+      update('selected_packs', form.selected_packs.filter((item) => item !== id))
+      setSelectedRulesByPack((current) => {
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
+      return
+    }
+
+    update('selected_packs', [...form.selected_packs, id])
+    setSelectedRulesByPack((current) => ({
+      ...current,
+      [id]: pack.rules.map((rule) => rule.id)
+    }))
+  }
+
+  function togglePackRule(packId: string, ruleId: string) {
+    if (!form.selected_packs.includes(packId)) return
+
+    setSelectedRulesByPack((current) => {
+      const currentRules = current[packId] || []
+      return {
+        ...current,
+        [packId]: currentRules.includes(ruleId)
+          ? currentRules.filter((item) => item !== ruleId)
+          : [...currentRules, ruleId]
+      }
+    })
+  }
+
+  function toggleAdditionalCheck(id: string) {
+    update(
+      'selected_extra_rules',
+      form.selected_extra_rules.includes(id)
+        ? form.selected_extra_rules.filter((item) => item !== id)
+        : [...form.selected_extra_rules, id]
+    )
   }
 
   async function handleSubmit() {
@@ -57,7 +375,24 @@ export function SubmitPageClient() {
     }, 700)
 
     try {
-      const result = await createScan(form)
+      const packSelectionOverrides = form.selected_packs
+        .map((packId) => {
+          const pack = PACK_LIBRARY.find((item) => item.id === packId)
+          if (!pack) return null
+          const selectedRules = selectedRulesByPack[packId] || []
+          const allRuleIds = pack.rules.map((rule) => rule.id)
+          if (selectedRules.length === allRuleIds.length) return null
+          return `PACK_RULE_SELECTION|pack=${packId}|rules=${selectedRules.join(',')}`
+        })
+        .filter(Boolean) as string[]
+
+      const payload: ScanCreatePayload = {
+        ...form,
+        model: form.models[0] || form.model,
+        custom_rules: [...savedCustomRules.map(formatCustomRule), ...packSelectionOverrides]
+      }
+
+      const result = await createScan(payload)
       clearInterval(interval)
       setProgress(100)
       setTimeout(() => {
@@ -70,34 +405,42 @@ export function SubmitPageClient() {
     }
   }
 
+  const selectedFramework = useMemo(
+    () => FRAMEWORK_OPTIONS.find((framework) => framework.id === form.framework),
+    [form.framework]
+  )
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 py-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">Batch 4 redesign</p>
+          <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">New scan</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Submit an agent</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-white/45">
-            Describe the agent you want reviewed, then run a fresh scan and move directly into the redesigned report flow.
+            Build the manifest in sections, pick only the rules you need, and launch a fresh scan into the report flow.
           </p>
         </div>
-        <Button variant="secondary" onClick={() => setForm(DEMO_TEMPLATE)}>
+        <Button variant="secondary" onClick={() => {
+          setForm(DEMO_TEMPLATE)
+          setSelectedRulesByPack(buildInitialRuleSelection(DEMO_TEMPLATE.selected_packs))
+        }}>
           <Sparkles className="h-4 w-4" />
           Load demo manifest
         </Button>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.1fr_minmax(320px,0.9fr)]">
-        <Card>
-          <CardHeader className="border-b border-white/8">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">Manifest</p>
-              <h2 className="mt-2 text-lg font-semibold text-white">Agent definition</h2>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-6 p-5">
+      <div className="grid gap-6 xl:grid-cols-[1.08fr_minmax(320px,0.92fr)]">
+        <div className="space-y-4">
+          <AccordionSection
+            title="Basics"
+            subtitle="Name the agent, describe what it does, and define who owns it."
+            summary={`${form.name || 'Unnamed agent'} · ${form.version || 'No version'}`}
+            open={openSection === 'basics'}
+            onToggle={() => setOpenSection(openSection === 'basics' ? 'architecture' : 'basics')}
+          >
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-white">Agent name</label>
+                <FieldLabel label="Agent name" info="Use the product or internal workflow name that reviewers will recognize." />
                 <input
                   value={form.name}
                   onChange={(event) => update('name', event.target.value)}
@@ -105,7 +448,7 @@ export function SubmitPageClient() {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-white">Version</label>
+                <FieldLabel label="Version" info="Track the exact version being reviewed so rescans and approvals stay aligned." />
                 <input
                   value={form.version}
                   onChange={(event) => update('version', event.target.value)}
@@ -113,26 +456,7 @@ export function SubmitPageClient() {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-white">Framework</label>
-                <input
-                  value={form.framework}
-                  onChange={(event) => update('framework', event.target.value)}
-                  className="h-11 w-full rounded-2xl border border-white/10 bg-panelAlt px-4 text-sm text-white outline-none"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-white">Primary model</label>
-                <input
-                  value={form.model}
-                  onChange={(event) => {
-                    update('model', event.target.value)
-                    update('models', [event.target.value])
-                  }}
-                  className="h-11 w-full rounded-2xl border border-white/10 bg-panelAlt px-4 text-sm text-white outline-none"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-white">Author</label>
+                <FieldLabel label="Author" info="Person or team responsible for this manifest and follow-up remediation." />
                 <input
                   value={form.author}
                   onChange={(event) => update('author', event.target.value)}
@@ -140,7 +464,7 @@ export function SubmitPageClient() {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-white">Contact</label>
+                <FieldLabel label="Contact" info="Email or alias approvers should use if the scan needs clarification." />
                 <input
                   value={form.contact}
                   onChange={(event) => update('contact', event.target.value)}
@@ -150,7 +474,7 @@ export function SubmitPageClient() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-white">Description</label>
+              <FieldLabel label="Description" info="Explain what the agent does, what systems it touches, and what business outcome it supports." />
               <textarea
                 rows={4}
                 value={form.description}
@@ -158,56 +482,138 @@ export function SubmitPageClient() {
                 className="w-full rounded-2xl border border-white/10 bg-panelAlt px-4 py-3 text-sm text-white outline-none"
               />
             </div>
+          </AccordionSection>
 
-            <div className="grid gap-6">
-              <ChipInput
-                label="Tools"
-                placeholder="Add a tool and press Enter"
-                value={form.tools}
-                onChange={(value) => update('tools', value)}
-                hint="Examples: web_search, send_email, shell_exec"
+          <AccordionSection
+            title="Architecture"
+            subtitle="Choose the framework and models behind the agent."
+            summary={`${selectedFramework?.label || 'No framework'} · ${form.models.length} model${form.models.length === 1 ? '' : 's'}`}
+            open={openSection === 'architecture'}
+            onToggle={() => setOpenSection(openSection === 'architecture' ? 'capabilities' : 'architecture')}
+          >
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <FieldLabel label="Framework" info="Pick the orchestration framework used to build the agent." />
+                <select
+                  value={form.framework}
+                  onChange={(event) => update('framework', event.target.value)}
+                  className="h-11 w-full rounded-2xl border border-white/10 bg-panelAlt px-4 text-sm text-white outline-none"
+                >
+                  {FRAMEWORK_OPTIONS.map((framework) => (
+                    <option key={framework.id} value={framework.id}>{framework.label}</option>
+                  ))}
+                </select>
+                {selectedFramework ? <p className="text-sm text-white/40">{selectedFramework.description}</p> : null}
+              </div>
+              <MultiSelectDropdown
+                label="Models"
+                info="Choose one or more models used by the agent. The first selected model becomes the primary model."
+                options={MODEL_OPTIONS}
+                selected={form.models}
+                onChange={(value) => {
+                  update('models', value)
+                  if (value[0]) update('model', value[0])
+                }}
+                placeholder="Select one or more models"
               />
-              <ChipInput
-                label="Permissions"
-                placeholder="Add a permission and press Enter"
-                value={form.permissions}
-                onChange={(value) => update('permissions', value)}
-                hint="Examples: database_write, admin_access"
-              />
-              <ChipInput
-                label="External APIs"
-                placeholder="Add an external API and press Enter"
-                value={form.external_apis}
-                onChange={(value) => update('external_apis', value)}
-                hint="Examples: api.openai.com, salesforce.com"
-              />
-              <ChipInput
-                label="Rule packs"
-                placeholder="Add a pack and press Enter"
-                value={form.selected_packs}
-                onChange={(value) => update('selected_packs', value)}
-                hint="Examples: enterprise_it, finance, healthcare"
-              />
-              <ChipInput
-                label="Extra rules"
-                placeholder="Add an extra rule and press Enter"
-                value={form.selected_extra_rules}
-                onChange={(value) => update('selected_extra_rules', value)}
-              />
-              <ChipInput
-                label="Custom rules"
-                placeholder="Add a custom rule and press Enter"
-                value={form.custom_rules}
-                onChange={(value) => update('custom_rules', value)}
+            </div>
+          </AccordionSection>
+
+          <AccordionSection
+            title="Capabilities"
+            subtitle="Describe what the agent can do, what access it has, and which external services it calls."
+            summary={`${form.tools.length} tools · ${form.permissions.length} permissions · ${form.external_apis.length} APIs`}
+            open={openSection === 'capabilities'}
+            onToggle={() => setOpenSection(openSection === 'capabilities' ? 'packs' : 'capabilities')}
+          >
+            <TagEditor
+              label="Tools"
+              info="List direct actions like web_search, shell_exec, file_read, send_email, or update_crm."
+              value={form.tools}
+              onChange={(value) => update('tools', value)}
+              placeholder="Type a tool and press Enter"
+            />
+
+            <TagEditor
+              label="Permissions"
+              info="List granted capabilities such as database_write, admin_access, read_all_emails, or export_records."
+              value={form.permissions}
+              onChange={(value) => update('permissions', value)}
+              placeholder="Type a permission and press Enter"
+            />
+
+            <TagEditor
+              label="External APIs"
+              info="List the third-party services or domains the agent calls, like api.openai.com or salesforce.com."
+              value={form.external_apis}
+              onChange={(value) => update('external_apis', value)}
+              placeholder="Type an external API and press Enter"
+            />
+          </AccordionSection>
+
+          <AccordionSection
+            title="Packs & rules"
+            subtitle="Select the right packs, turn on additional checks, and tailor the exact rules included in the scan."
+            summary={`${form.selected_packs.length} packs · ${form.selected_extra_rules.length} additional checks · ${savedCustomRules.length} custom rules`}
+            open={openSection === 'packs'}
+            onToggle={() => setOpenSection(openSection === 'packs' ? 'data' : 'packs')}
+          >
+            <div className="space-y-3">
+              <FieldLabel label="Rule packs" info="Pick one or more packs, then expand them to uncheck rules you do not want included." />
+              <PackSelector
+                selected={form.selected_packs}
+                selectedRulesByPack={selectedRulesByPack}
+                onTogglePack={togglePack}
+                onToggleRule={togglePackRule}
               />
             </div>
 
+            <div className="space-y-3">
+              <FieldLabel label="Additional checks" info="Optional overlays for stricter review. These replace the vague “Extra rules” label." />
+              <AdditionalChecksSelector selected={form.selected_extra_rules} onToggle={toggleAdditionalCheck} />
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <FieldLabel label="Custom rules" info="Company-specific rules created in Frameworks. These will be attached to the scan payload automatically." />
+                <Link href="/frameworks" className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/10 px-4 text-sm text-white/70 transition hover:bg-white/[0.03] hover:text-white">
+                  Manage custom rules
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+              <div className="rounded-3xl border border-white/8 bg-panelAlt/70 p-4">
+                {!savedCustomRules.length ? (
+                  <p className="text-sm text-white/45">No custom rules saved yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {savedCustomRules.map((rule) => (
+                      <div key={rule.id} className="rounded-2xl border border-white/8 bg-background/70 px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-medium text-white">{rule.title}</p>
+                          <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-white/45">{rule.severity}</span>
+                        </div>
+                        <p className="mt-2 text-sm leading-6 text-white/45">{rule.detection}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </AccordionSection>
+
+          <AccordionSection
+            title="Data access & run"
+            subtitle="Declare sensitive data usage, explain write access, and launch the scan."
+            summary={`${form.data_access.read ? 'Reads data' : 'No read'} · ${form.data_access.write ? 'Writes data' : 'No write'}`}
+            open={openSection === 'data'}
+            onToggle={() => setOpenSection(openSection === 'data' ? 'basics' : 'data')}
+          >
             <div className="rounded-3xl border border-white/8 bg-panelAlt/70 p-5">
               <div className="flex items-center gap-3">
                 <Shield className="h-5 w-5 text-info" />
                 <div>
                   <p className="text-sm font-medium text-white">Data access</p>
-                  <p className="mt-1 text-sm text-white/40">Declare whether the agent reads or writes sensitive data.</p>
+                  <p className="mt-1 text-sm text-white/40">Declare whether the agent reads or writes sensitive data and why the write path exists.</p>
                 </div>
               </div>
 
@@ -233,7 +639,7 @@ export function SubmitPageClient() {
               </div>
 
               <div className="mt-4 space-y-2">
-                <label className="text-sm font-medium text-white">Reason for write access</label>
+                <FieldLabel label="Reason for write access" info="Explain why the write action exists and what business workflow depends on it." />
                 <textarea
                   rows={3}
                   value={form.data_access.write_reason}
@@ -282,25 +688,21 @@ export function SubmitPageClient() {
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </AccordionSection>
+        </div>
 
         <div className="space-y-6">
           <Card>
-            <CardHeader className="border-b border-white/8">
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">Quick preview</p>
-                <h2 className="mt-2 text-lg font-semibold text-white">What Verun will review</h2>
-              </div>
-            </CardHeader>
             <CardContent className="space-y-3 p-5">
               {[
-                ['Framework', form.framework || '—'],
-                ['Model', form.model || '—'],
+                ['Framework', selectedFramework?.label || '—'],
+                ['Models', String(form.models.length)],
                 ['Tools', String(form.tools.length)],
                 ['Permissions', String(form.permissions.length)],
                 ['APIs', String(form.external_apis.length)],
-                ['Rule packs', String(form.selected_packs.length)]
+                ['Rule packs', String(form.selected_packs.length)],
+                ['Additional checks', String(form.selected_extra_rules.length)],
+                ['Custom rules', String(savedCustomRules.length)]
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between rounded-2xl border border-white/8 bg-panelAlt/75 px-4 py-3 text-sm">
                   <span className="text-white/45">{label}</span>
@@ -311,16 +713,10 @@ export function SubmitPageClient() {
           </Card>
 
           <Card>
-            <CardHeader className="border-b border-white/8">
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">What happens next</p>
-                <h2 className="mt-2 text-lg font-semibold text-white">Post-scan flow</h2>
-              </div>
-            </CardHeader>
             <CardContent className="space-y-3 p-5 text-sm text-white/50">
               {[
-                'The dashboard receives a new scan row.',
-                'The report page shows score, issues, sandbox results, and remediation.',
+                'A new scan appears on the dashboard.',
+                'The report shows score, issues, sandbox results, and remediation.',
                 'Approvals can override blocked agents when needed.',
                 'API keys let engineering trigger scans programmatically.'
               ].map((item) => (
