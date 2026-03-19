@@ -12,7 +12,7 @@ import { createScan } from '@/lib/api'
 import { ADDITIONAL_CHECKS, type CustomRuleDraft, FRAMEWORK_OPTIONS, formatCustomRule, MODEL_OPTIONS, PACK_LIBRARY } from '@/lib/catalog'
 import type { ScanCreatePayload } from '@/lib/types'
 
-const STORAGE_KEY = 'verun.customRules'
+const CUSTOM_RULES_STORAGE_KEY = 'verun.customRules'
 
 const DEMO_TEMPLATE: ScanCreatePayload = {
   name: 'CustomerDataAgent',
@@ -144,7 +144,7 @@ function MultiSelectDropdown({
 }: {
   label: string
   info: string
-  options: string[]
+  options: { value: string; label: string; description?: string }[]
   selected: string[]
   onChange: (value: string[]) => void
   placeholder: string
@@ -155,7 +155,8 @@ function MultiSelectDropdown({
     onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value])
   }
 
-  const summary = selected.length === 0 ? placeholder : selected.length <= 2 ? selected.join(', ') : `${selected.length} models selected`
+  const labels = options.filter((option) => selected.includes(option.value)).map((option) => option.label)
+  const summary = labels.length === 0 ? placeholder : labels.length <= 2 ? labels.join(', ') : `${labels.length} selected`
 
   return (
     <div className="space-y-2">
@@ -169,16 +170,21 @@ function MultiSelectDropdown({
           <div className="border-t border-white/8 p-3">
             <div className="grid max-h-56 gap-2 overflow-auto">
               {options.map((option) => {
-                const active = selected.includes(option)
+                const active = selected.includes(option.value)
                 return (
-                  <label key={option} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${active ? 'bg-white/[0.06] text-white' : 'text-white/60 hover:bg-white/[0.03]'}`}>
-                    <input
-                      type="checkbox"
-                      checked={active}
-                      onChange={() => toggleValue(option)}
-                      className="rounded border-white/10 bg-panelAlt"
-                    />
-                    <span>{option}</span>
+                  <label key={option.value} className={`rounded-xl px-3 py-2 text-sm transition ${active ? 'bg-white/[0.06] text-white' : 'text-white/60 hover:bg-white/[0.03]'}`}>
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        onChange={() => toggleValue(option.value)}
+                        className="mt-0.5 rounded border-white/10 bg-panelAlt"
+                      />
+                      <div>
+                        <p>{option.label}</p>
+                        {option.description ? <p className="mt-1 text-xs leading-5 text-white/40">{option.description}</p> : null}
+                      </div>
+                    </div>
                   </label>
                 )
               })}
@@ -288,30 +294,38 @@ function AdditionalChecksSelector({ selected, onToggle }: { selected: string[]; 
   )
 }
 
-function buildInitialRuleSelection(selectedPackIds: string[]) {
+function buildRuleSelectionForPacks(packIds: string[]) {
   return Object.fromEntries(
-    PACK_LIBRARY.filter((pack) => selectedPackIds.includes(pack.id)).map((pack) => [pack.id, pack.rules.map((rule) => rule.id)])
+    PACK_LIBRARY.filter((pack) => packIds.includes(pack.id)).map((pack) => [pack.id, pack.rules.map((rule) => rule.id)])
   )
 }
 
 export function SubmitPageClient() {
   const router = useRouter()
   const [form, setForm] = useState<ScanCreatePayload>(DEMO_TEMPLATE)
+  const [selectedFrameworks, setSelectedFrameworks] = useState<string[]>(['langchain'])
   const [submitting, setSubmitting] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [savedCustomRules, setSavedCustomRules] = useState<CustomRuleDraft[]>([])
-  const [selectedRulesByPack, setSelectedRulesByPack] = useState<Record<string, string[]>>(() => buildInitialRuleSelection(DEMO_TEMPLATE.selected_packs))
+  const [selectedCustomRuleIds, setSelectedCustomRuleIds] = useState<string[]>([])
+  const [selectedRulesByPack, setSelectedRulesByPack] = useState<Record<string, string[]>>(() => buildRuleSelectionForPacks(DEMO_TEMPLATE.selected_packs))
   const [openSection, setOpenSection] = useState<'basics' | 'architecture' | 'capabilities' | 'packs' | 'data'>('basics')
 
   useEffect(() => {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return
-    try {
-      setSavedCustomRules(JSON.parse(raw) as CustomRuleDraft[])
-    } catch {
-      // ignore
+    const rawRules = window.localStorage.getItem(CUSTOM_RULES_STORAGE_KEY)
+    if (rawRules) {
+      try {
+        setSavedCustomRules(JSON.parse(rawRules) as CustomRuleDraft[])
+      } catch {
+        // ignore
+      }
     }
+
+    setForm(DEMO_TEMPLATE)
+    setSelectedFrameworks([DEMO_TEMPLATE.framework])
+    setSelectedRulesByPack(buildRuleSelectionForPacks(DEMO_TEMPLATE.selected_packs))
+    setSelectedCustomRuleIds([])
   }, [])
 
   function update<K extends keyof ScanCreatePayload>(key: K, value: ScanCreatePayload[K]) {
@@ -362,6 +376,12 @@ export function SubmitPageClient() {
     )
   }
 
+  function toggleCustomRule(id: string) {
+    setSelectedCustomRuleIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+    )
+  }
+
   async function handleSubmit() {
     setSubmitting(true)
     setError(null)
@@ -386,10 +406,19 @@ export function SubmitPageClient() {
         })
         .filter(Boolean) as string[]
 
+      const selectedCustomRules = savedCustomRules
+        .filter((rule) => selectedCustomRuleIds.includes(rule.id))
+        .map(formatCustomRule)
+
+      const frameworkSelectionMarker = selectedFrameworks.length > 1
+        ? [`FRAMEWORK_SELECTION|frameworks=${selectedFrameworks.join(',')}`]
+        : []
+
       const payload: ScanCreatePayload = {
         ...form,
+        framework: selectedFrameworks[0] || form.framework,
         model: form.models[0] || form.model,
-        custom_rules: [...savedCustomRules.map(formatCustomRule), ...packSelectionOverrides]
+        custom_rules: [...selectedCustomRules, ...packSelectionOverrides, ...frameworkSelectionMarker]
       }
 
       const result = await createScan(payload)
@@ -405,10 +434,13 @@ export function SubmitPageClient() {
     }
   }
 
-  const selectedFramework = useMemo(
-    () => FRAMEWORK_OPTIONS.find((framework) => framework.id === form.framework),
-    [form.framework]
-  )
+  const frameworkOptions = FRAMEWORK_OPTIONS.map((framework) => ({
+    value: framework.id,
+    label: framework.label,
+    description: framework.description
+  }))
+
+  const selectedFrameworkLabels = FRAMEWORK_OPTIONS.filter((framework) => selectedFrameworks.includes(framework.id)).map((framework) => framework.label)
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 py-6">
@@ -417,12 +449,14 @@ export function SubmitPageClient() {
           <p className="text-[11px] uppercase tracking-[0.2em] text-white/35">New scan</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Submit an agent</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-white/45">
-            Build the manifest in sections, pick only the rules you need, and launch a fresh scan into the report flow.
+            Build the manifest in sections, choose only the rules you want, and launch a fresh scan into the report flow.
           </p>
         </div>
         <Button variant="secondary" onClick={() => {
           setForm(DEMO_TEMPLATE)
-          setSelectedRulesByPack(buildInitialRuleSelection(DEMO_TEMPLATE.selected_packs))
+          setSelectedFrameworks([DEMO_TEMPLATE.framework])
+          setSelectedRulesByPack(buildRuleSelectionForPacks(DEMO_TEMPLATE.selected_packs))
+          setSelectedCustomRuleIds([])
         }}>
           <Sparkles className="h-4 w-4" />
           Load demo manifest
@@ -440,7 +474,7 @@ export function SubmitPageClient() {
           >
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <FieldLabel label="Agent name" info="Use the product or internal workflow name that reviewers will recognize." />
+                <FieldLabel label="Agent name" info="Use the product or workflow name that reviewers will recognize." />
                 <input
                   value={form.name}
                   onChange={(event) => update('name', event.target.value)}
@@ -448,7 +482,7 @@ export function SubmitPageClient() {
                 />
               </div>
               <div className="space-y-2">
-                <FieldLabel label="Version" info="Track the exact version being reviewed so rescans and approvals stay aligned." />
+                <FieldLabel label="Version" info="Track the exact release being reviewed so rescans and approvals stay aligned." />
                 <input
                   value={form.version}
                   onChange={(event) => update('version', event.target.value)}
@@ -456,7 +490,7 @@ export function SubmitPageClient() {
                 />
               </div>
               <div className="space-y-2">
-                <FieldLabel label="Author" info="Person or team responsible for this manifest and follow-up remediation." />
+                <FieldLabel label="Author" info="Person or team responsible for this manifest and remediation follow-up." />
                 <input
                   value={form.author}
                   onChange={(event) => update('author', event.target.value)}
@@ -486,29 +520,24 @@ export function SubmitPageClient() {
 
           <AccordionSection
             title="Architecture"
-            subtitle="Choose the framework and models behind the agent."
-            summary={`${selectedFramework?.label || 'No framework'} · ${form.models.length} model${form.models.length === 1 ? '' : 's'}`}
+            subtitle="Choose one or more frameworks and models behind the agent."
+            summary={`${selectedFrameworkLabels.length ? selectedFrameworkLabels.join(', ') : 'No framework'} · ${form.models.length} model${form.models.length === 1 ? '' : 's'}`}
             open={openSection === 'architecture'}
             onToggle={() => setOpenSection(openSection === 'architecture' ? 'capabilities' : 'architecture')}
           >
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <FieldLabel label="Framework" info="Pick the orchestration framework used to build the agent." />
-                <select
-                  value={form.framework}
-                  onChange={(event) => update('framework', event.target.value)}
-                  className="h-11 w-full rounded-2xl border border-white/10 bg-panelAlt px-4 text-sm text-white outline-none"
-                >
-                  {FRAMEWORK_OPTIONS.map((framework) => (
-                    <option key={framework.id} value={framework.id}>{framework.label}</option>
-                  ))}
-                </select>
-                {selectedFramework ? <p className="text-sm text-white/40">{selectedFramework.description}</p> : null}
-              </div>
+              <MultiSelectDropdown
+                label="Frameworks"
+                info="Choose one or more frameworks used by the agent. The first selected framework becomes the primary framework sent in the payload."
+                options={frameworkOptions}
+                selected={selectedFrameworks}
+                onChange={setSelectedFrameworks}
+                placeholder="Select one or more frameworks"
+              />
               <MultiSelectDropdown
                 label="Models"
                 info="Choose one or more models used by the agent. The first selected model becomes the primary model."
-                options={MODEL_OPTIONS}
+                options={MODEL_OPTIONS.map((model) => ({ value: model, label: model }))}
                 selected={form.models}
                 onChange={(value) => {
                   update('models', value)
@@ -553,13 +582,13 @@ export function SubmitPageClient() {
 
           <AccordionSection
             title="Packs & rules"
-            subtitle="Select the right packs, turn on additional checks, and tailor the exact rules included in the scan."
-            summary={`${form.selected_packs.length} packs · ${form.selected_extra_rules.length} additional checks · ${savedCustomRules.length} custom rules`}
+            subtitle="Select packs, add optional checks, and choose only the custom rules you want to include in this scan."
+            summary={`${form.selected_packs.length} packs · ${form.selected_extra_rules.length} additional checks · ${selectedCustomRuleIds.length} custom rules selected`}
             open={openSection === 'packs'}
             onToggle={() => setOpenSection(openSection === 'packs' ? 'data' : 'packs')}
           >
             <div className="space-y-3">
-              <FieldLabel label="Rule packs" info="Pick one or more packs, then expand them to uncheck rules you do not want included." />
+              <FieldLabel label="Rule packs" info="Pick one or more packs, then expand them to uncheck specific rules you do not want included." />
               <PackSelector
                 selected={form.selected_packs}
                 selectedRulesByPack={selectedRulesByPack}
@@ -569,15 +598,15 @@ export function SubmitPageClient() {
             </div>
 
             <div className="space-y-3">
-              <FieldLabel label="Additional checks" info="Optional overlays for stricter review. These replace the vague “Extra rules” label." />
+              <FieldLabel label="Additional checks" info="Optional overlays for stricter review. These replace the earlier vague “Extra rules” label." />
               <AdditionalChecksSelector selected={form.selected_extra_rules} onToggle={toggleAdditionalCheck} />
             </div>
 
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <FieldLabel label="Custom rules" info="Company-specific rules created in Frameworks. These will be attached to the scan payload automatically." />
+                <FieldLabel label="Custom rules" info="Choose which custom rules to include in this specific scan. Nothing is selected by default." />
                 <Link href="/frameworks" className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/10 px-4 text-sm text-white/70 transition hover:bg-white/[0.03] hover:text-white">
-                  Manage custom rules
+                  Manage custom rule library
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
@@ -586,15 +615,29 @@ export function SubmitPageClient() {
                   <p className="text-sm text-white/45">No custom rules saved yet.</p>
                 ) : (
                   <div className="space-y-3">
-                    {savedCustomRules.map((rule) => (
-                      <div key={rule.id} className="rounded-2xl border border-white/8 bg-background/70 px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-medium text-white">{rule.title}</p>
-                          <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-white/45">{rule.severity}</span>
-                        </div>
-                        <p className="mt-2 text-sm leading-6 text-white/45">{rule.detection}</p>
-                      </div>
-                    ))}
+                    {savedCustomRules.map((rule) => {
+                      const active = selectedCustomRuleIds.includes(rule.id)
+                      return (
+                        <label key={rule.id} className={`block rounded-2xl border p-4 transition ${active ? 'border-info/20 bg-background/75' : 'border-white/8 bg-background/55'}`}>
+                          <div className="flex items-start gap-3">
+                            <input
+                              type="checkbox"
+                              checked={active}
+                              onChange={() => toggleCustomRule(rule.id)}
+                              className="mt-0.5 rounded border-white/10 bg-panelAlt"
+                            />
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-medium text-white">{rule.title}</p>
+                                <span className="rounded-full border border-info/20 bg-info/10 px-2.5 py-1 text-[11px] text-info">{rule.severity}</span>
+                                <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-white/45">{rule.category}</span>
+                              </div>
+                              <p className="mt-2 text-sm leading-6 text-white/45">{rule.detection}</p>
+                            </div>
+                          </div>
+                        </label>
+                      )
+                    })}
                   </div>
                 )}
               </div>
@@ -695,34 +738,18 @@ export function SubmitPageClient() {
           <Card>
             <CardContent className="space-y-3 p-5">
               {[
-                ['Framework', selectedFramework?.label || '—'],
+                ['Frameworks', selectedFrameworkLabels.length ? selectedFrameworkLabels.join(', ') : '—'],
                 ['Models', String(form.models.length)],
                 ['Tools', String(form.tools.length)],
                 ['Permissions', String(form.permissions.length)],
                 ['APIs', String(form.external_apis.length)],
                 ['Rule packs', String(form.selected_packs.length)],
                 ['Additional checks', String(form.selected_extra_rules.length)],
-                ['Custom rules', String(savedCustomRules.length)]
+                ['Custom rules selected', String(selectedCustomRuleIds.length)]
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between rounded-2xl border border-white/8 bg-panelAlt/75 px-4 py-3 text-sm">
                   <span className="text-white/45">{label}</span>
                   <span className="font-medium text-white">{value}</span>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="space-y-3 p-5 text-sm text-white/50">
-              {[
-                'A new scan appears on the dashboard.',
-                'The report shows score, issues, sandbox results, and remediation.',
-                'Approvals can override blocked agents when needed.',
-                'API keys let engineering trigger scans programmatically.'
-              ].map((item) => (
-                <div key={item} className="flex items-start gap-3 rounded-2xl border border-white/8 bg-panelAlt/75 px-4 py-3">
-                  <ArrowRight className="mt-0.5 h-4 w-4 flex-shrink-0 text-white/35" />
-                  <span>{item}</span>
                 </div>
               ))}
             </CardContent>
