@@ -1,0 +1,48 @@
+# Proposed folder structure
+
+```text
+app/
+  layout.tsx
+  page.tsx
+  globals.css
+  (app)/
+    layout.tsx
+    dashboard/page.tsx
+    report/[id]/page.tsx
+    approvals/page.tsx
+    api-keys/page.tsx
+    frameworks/page.tsx
+    demo/page.tsx
+    submit/page.tsx
+components/
+  app/
+    app-shell.tsx
+    app-header.tsx
+    app-sidebar.tsx
+  dashboard/
+    dashboard-page-client.tsx
+    dashboard-empty-state.tsx
+    metric-card.tsx
+    scan-table.tsx
+    score-ring.tsx
+  ui/
+    button.tsx
+    card.tsx
+    status-badge.tsx
+  placeholders/
+    coming-soon.tsx
+hooks/
+  use-dashboard-data.ts
+lib/
+  api.ts
+  config.ts
+  types.ts
+  utils.ts
+docs/
+  batch-1-audit.md
+  folder-structure.md
+  implementation-plan.md
+  backend-contracts.md
+  run-checklist.md
+middleware.ts
+```

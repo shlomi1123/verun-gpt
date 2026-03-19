@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  height: 100%;
+  background: #07090d;
+}
+
+body {
+  min-height: 100%;
+  background:
+    radial-gradient(circle at top, rgba(73, 132, 255, 0.14), transparent 28%),
+    linear-gradient(180deg, #07090d 0%, #090c12 36%, #06080d 100%);
+  color: #f5f7fb;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+* {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+::selection {
+  background: rgba(103, 153, 255, 0.3);
+  color: #ffffff;
+}
+
+@layer base {
+  body {
+    @apply antialiased;
+  }
+
+  a {
+    @apply text-inherit no-underline;
+  }
+}
+
+@layer utilities {
+  .surface-mask {
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1), rgba(0, 0, 0, 0.82));
+  }
+}
